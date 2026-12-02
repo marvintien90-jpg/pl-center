@@ -25,7 +25,8 @@ function upCats(sec,items){
 }
 function upClassify(F,u){
   var maps=upMaps(u?u.cl:"");
-  F.items=F.parsed.items.map(function(it,i){var old=F.items&&F.items[i];if(old&&old.k==="admin")return old;var r=impClassify(it,maps);return {s:it.s,n:it.n,a:it.a,c:r.c,k:r.k}});
+  F.items=F.parsed.items.map(function(it,i){var old=F.items&&F.items[i];if(old&&old.k==="admin")return old;var r=impClassify(it,maps);return {s:it.s,n:it.n,a:it.a,c:r.c,k:r.k,why:r.why||""}});
+  F.maps=maps;
 }
 function upExists(u,ym){return !!u&&S.rows.some(function(r){return r.cl===u.cl&&r.br===u.br&&r.st===u.st&&r.m===ym})}
 /* the month is already in the system with exactly the same accounts and amounts (owners often re-send a workbook that keeps growing) */
@@ -85,7 +86,8 @@ function renderUpCards(){
     else if(ex)warn.push("這個月份已經有資料，送出後會請顧問確認是否取代。");
     P.notes.forEach(function(t){warn.push(t)});
     if(issues.length||warn.length){var ul=h("ul","issues");issues.forEach(function(t){ul.appendChild(h("li","bad",t))});warn.forEach(function(t){ul.appendChild(h("li",null,t))});c.appendChild(ul)}
-    c.appendChild(upItemsTable(F.items,isAdmin(),function(){renderUpCards()},nG>0));
+    if(F.open==null)F.open=nG>0;
+    c.appendChild(upItemsTable(F.items,isAdmin(),function(){renderUpCards()},F,F.maps));
     var acts=h("div","form"),go1=h("button","btn pri",F.status==="sending"?"送出中…":"確認建檔");go1.type="button";go1.disabled=F.status==="sending"||!F.period||!u||/^RANGE/.test(F.period);
     go1.addEventListener("click",function(){upSend(F)});acts.appendChild(go1);
     if(F.err2)acts.appendChild(h("span","msg bad",F.err2));
@@ -94,21 +96,38 @@ function renderUpCards(){
   var go=function(F){return F.status==="ready"&&F.period&&!upSkip(F,u)},ready=UPF.filter(go).length;
   if(ready>1){var all=h("button","btn pri","全部確認建檔（"+ready+" 份）");all.type="button";all.addEventListener("click",async function(){var list=UPF.filter(go);for(var i=0;i<list.length;i++)await upSend(list[i],true);await upAfter()});box.appendChild(all)}
 }
-function upItemsTable(items,editable,onChange,open){
-  var d=document.createElement("details");if(open)d.open=true;
+/* items table. st keeps whether it is open and the "只看需確認" switch across redraws; maps lets a changed 大類 pick a fitting category */
+function upItemsTable(items,editable,onChange,st,maps){
+  st=st||{};var d=document.createElement("details");if(st.open)d.open=true;
+  d.addEventListener("toggle",function(){st.open=d.open});
   var nG=items.filter(function(i){return i.k==="guess"}).length;
-  d.appendChild(h("summary",null,"看明細與分類（"+items.length+" 個科目"+(nG?"，"+nG+" 個需確認":"")+"）"));
+  d.appendChild(h("summary",null,"看明細與分類（"+items.length+" 個科目"+(nG?"，"+nG+" 個需確認":"，全部系統已判斷")+"）"));
+  var bar=h("div","itbar");d.appendChild(bar);
+  if(nG){var lb=h("label","chk"),cb=document.createElement("input");cb.type="checkbox";cb.checked=!!st.only;
+    cb.addEventListener("change",function(){st.only=cb.checked;draw()});lb.appendChild(cb);lb.appendChild(document.createTextNode("只看需確認的 "+nG+" 個科目"));bar.appendChild(lb)}
+  bar.appendChild(h("span","note",editable?"黃色＝系統拿不準，請選對分類；改過的分類會記住，下個月自動套用。大類也可以改。":"黃色的科目會請顧問確認分類。"));
   var w=h("div","tblwrap"),t=h("table","itbl");w.appendChild(t);d.appendChild(w);
-  var hr=t.insertRow();["原始科目","大類","分類","金額"].forEach(function(x){var th=document.createElement("th");th.textContent=x;hr.appendChild(th)});
-  items.forEach(function(it){
-    var tr=t.insertRow();if(it.k==="guess")tr.className="new";
-    tr.insertCell().textContent=it.n;tr.insertCell().textContent=it.s;
-    var td=tr.insertCell();
-    if(editable){var sel=document.createElement("select");upCats(it.s,items).forEach(function(c){var o=document.createElement("option");o.value=c;o.textContent=c;sel.appendChild(o)});sel.value=it.c;
-      sel.addEventListener("change",function(){it.c=sel.value;it.k="admin";onChange&&onChange()});td.appendChild(sel)}
-    else td.textContent=it.c+(it.k==="guess"?"（待確認）":"");
-    tr.insertCell().textContent=full(it.a);
-  });
+  var SECS=["營業收入","營業成本","營業費用"];
+  var draw=function(){t.textContent="";
+    var hr=t.insertRow();["原始科目","大類","分類","判斷依據","金額"].forEach(function(x){var th=document.createElement("th");th.textContent=x;hr.appendChild(th)});
+    items.forEach(function(it){
+      if(st.only&&it.k!=="guess")return;
+      var tr=t.insertRow();if(it.k==="guess")tr.className="new";
+      tr.insertCell().textContent=it.n;
+      var ts=tr.insertCell();
+      if(editable){var ss=document.createElement("select");ss.setAttribute("aria-label",it.n+" 的大類");SECS.forEach(function(x){var o=document.createElement("option");o.value=x;o.textContent=x;ss.appendChild(o)});ss.value=it.s;
+        ss.addEventListener("change",function(){it.s=ss.value;var r=impClassify({s:it.s,n:it.n,a:it.a},maps||{own:{},any:{}});it.c=r.c;it.k="admin";it.why="手動改大類";onChange&&onChange();draw()});ts.appendChild(ss)}
+      else ts.textContent=it.s;
+      var td=tr.insertCell();
+      if(editable){var sel=document.createElement("select");sel.setAttribute("aria-label",it.n+" 的分類");upCats(it.s,items).forEach(function(c){var o=document.createElement("option");o.value=c;o.textContent=c;sel.appendChild(o)});sel.value=it.c;
+        sel.addEventListener("change",function(){it.c=sel.value;it.k="admin";it.why="手動指定";tr.className="";tw.textContent=it.why;onChange&&onChange()});td.appendChild(sel)}
+      else td.textContent=it.c+(it.k==="guess"?"（待確認）":"");
+      var tw=tr.insertCell();tw.className="why";tw.textContent=it.why||(it.k==="learned"?"沿用之前的分類":it.k==="admin"?"顧問指定":"");
+      tr.insertCell().textContent=full(it.a);
+    });
+    if(st.only&&!items.some(function(i){return i.k==="guess"})){var r0=t.insertRow(),c0=r0.insertCell();c0.colSpan=5;c0.textContent="需確認的科目都處理好了。"}
+  };
+  draw();
   return d;
 }
 async function upAddFiles(list){
@@ -178,7 +197,7 @@ function renderReview(){
     var draw=function(){cmp.textContent="";var sm=impSums(items);[["R","營業收入"],["C","營業成本"],["O","營業費用"],["N","營業淨利"]].forEach(function(k){var d=h("div");d.appendChild(document.createTextNode(k[1]));d.appendChild(h("b",null,full(sm[k[0]])));var st=x.stated&&x.stated[k[0]];
       d.appendChild(h("span",st==null?"":Math.abs(st-sm[k[0]])<=0.5?"ok":"bad",st==null?"原表沒有總計":Math.abs(st-sm[k[0]])<=0.5?"✓ 與原表相符":"✗ 原表 "+full(st)));cmp.appendChild(d)})};
     draw();
-    c.appendChild(upItemsTable(items,true,draw,true));
+    c.appendChild(upItemsTable(items,true,draw,{open:true},upMaps(x.client_name)));
     var note=document.createElement("input");note.maxLength=500;note.placeholder="備註（會顯示給上傳的人看，可留空）";note.style.width="100%";c.appendChild(note);
     var acts=h("div","form"),ok=h("button","btn pri",x.reasons&&x.reasons.indexOf("month_exists")>=0?"確認建檔（取代原本的資料）":"確認建檔");ok.type="button";
     var no=h("button","btn",RVARM===x.id?"再按一次確認退回":"退回");no.type="button";

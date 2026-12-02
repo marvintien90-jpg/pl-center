@@ -205,6 +205,9 @@ details>summary{cursor:pointer;font-size:13px;color:var(--ink2)}
 .itbl td:first-child,.itbl th:first-child{text-align:left;white-space:normal;min-width:110px}
 .itbl select{font-size:13px;padding:3px 6px}
 .itbl tr.new td{background:var(--warn-bg)}
+.itbl td.why{font-size:12px;color:var(--muted);text-align:left;white-space:normal;min-width:120px}
+.itbl tr.new td.why{color:var(--ink2)}
+.itbar{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:13px;margin:6px 0}
 .pjt td:first-child,.pjt th:first-child{text-align:left}
 .pjt input{width:72px;text-align:right}
 td small,th small{display:block;font-size:11px;font-weight:400;color:var(--muted)}
@@ -801,21 +804,25 @@ var PDF_WORKER="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worke
 var IMP_SECS={"營業收入":1,"營業成本":1,"營業費用":1};
 var IMP_PLATS=[[/uber/i,"UBER"],[/熊貓|foodpanda|panda/i,"熊貓"],[/gomaji|夠麻吉/i,"夠麻吉"],[/lalamove|啦啦/i,"Lalamove"]];
 var IMP_COSTCATS=["食材成本","包材耗材","人事費用","租金","水電燃料","金流手續費","行銷費用","修繕與清潔","一般營運費用","折舊攤提","營業稅","內部交易"];
-/* keyword rules for expense accounts, checked in order (first hit wins) */
-var IMP_RULES=[
-  [/營業稅|營業税/,"營業稅"],
-  [/折舊|攤提|攤銷/,"折舊攤提"],
-  [/免洗|餐具|包材|包裝|耗材|紙盒|紙袋|塑膠袋|吸管/,"包材耗材"],
-  [/徵才|求才|人力銀行/,"一般營運費用"],
-  [/郵電|郵資|郵寄|電話|通訊|網路/,"一般營運費用"],
-  [/薪|津貼|勞健保|勞保|健保|勞退|退休金|員工福利|福利金|加班|獎金|紅利|分紅|伙食|工讀|鐘點|二代健保|職工/,"人事費用"],
-  [/租金|房租|租賃|管理費/,"租金"],
-  [/水費|電費|水電|瓦斯|燃料|天然氣|燃氣/,"水電燃料"],
-  [/手續費|刷卡|金流|支付|line\s*pay|街口|悠遊付|全支付/i,"金流手續費"],
-  [/廣告|行銷|宣傳|促銷|會員|網紅|Ocard|印刷|設計費/i,"行銷費用"],
-  [/修繕|維修|維護|消毒|清潔|洗滌|除蟲|保養/,"修繕與清潔"],
-  [/文具|電腦|通訊|電話|網路|會計|記帳|保險|公播|拜拜|供品|郵電|郵資|運費|規費|稅捐|雜|其他|交際|書報|訓練|旅費|差旅|車資|交通|捐贈|軟體|系統|服務費|顧問|律師|罰款|佣金/,"一般營運費用"]
-];
+/* keyword dictionary for expense accounts. Every keyword found in the account name is a vote; the longest keyword wins,
+   so "保險費-健保費" goes to 人事費用 (健保費) and "台新設備管理費" to 一般營運費用 (設備管理費) instead of 租金 (管理費).
+   A tie between two categories, a weak keyword, or no keyword at all means the account is put in the closest category and marked for checking. */
+var IMP_DICT={
+  "營業稅":["營業稅","營業税","營業稅額"],
+  "包材耗材":["免洗","餐具","包材","包裝","耗材","紙盒","紙袋","塑膠袋","吸管","外帶盒","便當盒","紙杯","杯蓋","打包","非食材","手套","保鮮膜","鋁箔"],
+  "人事費用":["薪","薪資","薪工","薪水","津貼","勞健保","勞保","健保","勞保費","健保費","勞退","勞退費","退休金","員工福利","福利金","福利","加班","獎金","紅利","分紅","伙食","伙食費","誤餐","工讀","鐘點","計時","二代健保","職工","團保","年終","三節","員工","人事","勞務報酬","兼職"],
+  "租金":["租金","房租","店租","租賃","管理費","大樓管理費","停車位"],
+  "水電燃料":["水費","電費","水電","瓦斯","燃料","天然氣","燃氣","桶裝瓦斯","自來水","台電"],
+  "金流手續費":["手續費","刷卡","金流","linepay","line pay","街口","悠遊付","全支付","全盈","錢包","收單","電子支付","行動支付","信用卡"],
+  "行銷費用":["廣告","行銷","宣傳","促銷","會員","網紅","ocard","印刷","設計費","文宣","dm","傳單","菜單","包膜","招牌","活動","公關","贈品","集點","試吃","品牌","業配","社群","廣告費","廣告機"],
+  "修繕與清潔":["修繕","維修","維護","消毒","清潔","洗滌","除蟲","保養","清運","垃圾","廚餘","環保","資源回收","廁所","衛生紙","洗碗","清潔劑","抽油煙","油煙","水塔","化糞","病媒","洗地","濾芯","濾網","濾紙","清洗"],
+  "一般營運費用":["文具","電腦","通訊","電話","網路","郵電","郵電費","郵資","會計","記帳","勞務費","保險","火險","責任險","意外險","保全","公播","音樂","拜拜","供品","運費","規費","雜","雜項","其他","交際","書報","訓練","旅費","差旅","車資","交通","交通費","停車費","捐贈","軟體","系統","顧問","律師","罰款","罰單","違規","佣金","影印","工本費","發票","inline","訂位","設備管理費","設備","五金","徵才","徵才廣告","求才","人力銀行","104","匯費","匯款","銀行","年費","月費","訂閱","租車","油資"]
+};
+/* priority keywords: decide the category before anything else */
+var IMP_FIRST=[[/營業稅|營業税/,"營業稅","營業稅"],[/(開辦|期初).*(物料|冰品|醬料|湯底|食材|肉品|飲料).*攤/,"折舊攤提","開辦時買的食材物料分期攤提：要算食材成本還是攤提請確認",1],[/折舊|攤提|攤銷|耗竭|開辦費/,"折舊攤提","折舊或攤提"]];
+/* keywords that only suggest a category: the account is still marked for checking */
+var IMP_WEAK=[[/乾冰/,"包材耗材","乾冰通常是上桌或保冷耗材"],[/總部|預備金|分攤|權利金|上繳/,"一般營運費用","付給總部的款項，看不出實際用途"],[/保證金|押金|暫付|代付|預付/,"一般營運費用","像是暫時性的款項，不一定是當月費用"],[/餐費|點心|飲料/,"人事費用","可能是員工伙食，也可能是招待"]];
+var IMP_PAY=/現金|信用卡|刷卡|linepay|line pay|街口|全支付|悠遊|電子支付|行動支付|禮券|票券|轉帳|匯款/i;
 var IMP_REASONS={mismatch_R:"營業收入加總和原表的總計對不上",mismatch_C:"營業成本加總和原表對不上",mismatch_O:"營業費用加總和原表對不上",mismatch_N:"淨利和原表對不上",
   no_totals:"檔案裡沒有總計可以核對",unknown_accounts:"有系統沒看過的科目，需要確認分類",month_exists:"這個月份已經有資料，要確認是否取代",
   name_mismatch:"檔案上的公司名稱和這家店不一樣",new_store:"這是新的分店名稱"};
@@ -826,6 +833,7 @@ function impName(t){
   return s;
 }
 
+function impIsPct(t){return typeof t==="string"&&/%/.test(t)}
 function impNum(t){
   if(typeof t==="number")return isFinite(t)?t:null;
   var s=String(t==null?"":t).trim();if(!s||/%$/.test(s))return null;
@@ -853,13 +861,16 @@ function impSecOf(label){
 
 /* lines: array of arrays of cells (strings or numbers). Returns everything the upload page needs. */
 function impParse(lines,fileName,sheetName){
-  var out={items:[],stated:{},period:"",company:"",nonop:[],notes:[],sheet:sheetName||""},sec=null,T={},head=[],amtCol=-1,ended=false,tail=0,per={};
+  var out={items:[],stated:{},period:"",company:"",nonop:[],notes:[],sheet:sheetName||""},sec=null,autoSec="",T={},head=[],amtCol=-1,ended=false,tail=0,per={};
+  var hasSec=function(x){return out.items.some(function(i){return i.s===x})};
   lines.forEach(function(raw,li){
     raw=raw||[];
-    var cells=raw.filter(function(c){return c!==null&&c!==undefined&&String(c).trim()!==""});
+    var cells=raw.filter(function(c){return c!==null&&c!==undefined&&String(c).trim()!==""&&!impIsPct(c)});
     if(!cells.length)return;
     /* everything under the final line (本期損益) is the bookkeeper's notes, e.g. a list of utility bills */
-    if(ended){if(cells.some(function(c){return impNum(c)!==null}))tail++;return}
+    if(ended){var tl=cells.filter(function(c){return impNum(c)===null}).join("");
+      if(/所得稅|本期淨利|本期損益|本期淨損|稅後/.test(tl)){var tv=cells.map(impNum).filter(function(v){return v!==null})[0];if(/所得稅/.test(tl)&&!/總計|合計/.test(tl)&&tv)out.tax=tv;return}
+      if(cells.some(function(c){return impNum(c)!==null}))tail++;return}
     /* header row such as 主科目名稱｜金額｜小計｜總計｜百分比: remember which column holds each account's own amount */
     if(amtCol<0&&!out.items.length){for(var ci=0;ci<raw.length;ci++)if(/^(本期)?金額$/.test(String(raw[ci]==null?"":raw[ci]).replace(/\s/g,""))){amtCol=ci;break}}
     var nums=[],labs=[];
@@ -871,28 +882,30 @@ function impParse(lines,fileName,sheetName){
       if(pd){var kind=/區間|期間|至|~|～/.test(text)?"range":"title";if(!per[kind])per[kind]=pd}}
     if(!labs.length)return;
     var first=labs[0];
-    if(IMP_SECS[first]&&labs.length>1&&nums.length){sec=first;labs=labs.slice(1);text=labs.join(" ");first=labs[0]}
+    if(IMP_SECS[first]&&labs.length>1&&nums.length){sec=first;if(autoSec===first)autoSec="";labs=labs.slice(1);text=labs.join(" ");first=labs[0]}
     var label=text.replace(/^[*＊\s]+/,"").replace(/[：:]\s*$/,"").trim();
-    var isTot=/^[*＊]/.test(text)||/合計|總計|小計|毛利|淨利|淨損|本期損益|稅前/.test(label)||/[：:]/.test(text);
+    var isTot=/^[*＊]/.test(text)||/合計|總計|小計|毛利|淨利|淨損|本期損益|稅前/.test(label)||/^營業(利益|損失|損益|虧損)/.test(label)||/[：:]/.test(text);
     if(isTot){
-      if(!nums.length){var s0=impSecOf(label);if(s0)sec=s0;return}
+      if(!nums.length){var s0=impSecOf(label);if(s0){sec=s0;if(autoSec===s0)autoSec=""}return}
       var v=nums[0];
       if(/本期損益|稅前|稅後/.test(label)){T.NN=v;ended=true}
-      else if(/營業淨利|營業淨損|營業損益/.test(label))T.N=v;
-      else if(/毛利/.test(label))T.GP=v;
+      else if(/營業淨利|營業淨損|營業損益|^營業(利益|損失|虧損)/.test(label))T.N=v;
+      else if(/毛利/.test(label)){T.GP=v;if(sec==="營業成本"||sec==="營業收入"){sec="營業費用";autoSec="營業費用"}}
       else if(/營業外/.test(label)){}
-      else if(/(銷貨|營業)?收入/.test(label)&&!/成本|費用/.test(label))T.R=v;
-      else if(/成本/.test(label))T.C=v;
-      else if(/費用/.test(label))T.O=v;
+      else if(/(銷貨|營業)?收入/.test(label)&&!/成本|費用/.test(label)){T.R=v;if(sec==="營業收入"&&hasSec("營業收入")){sec="營業成本";autoSec="營業成本"}}
+      else if(/成本/.test(label)){T.C=v;if(sec==="營業成本"&&hasSec("營業成本")){sec="營業費用";autoSec="營業費用"}}
+      else if(/費用/.test(label)){T.O=v;if(sec==="營業費用"&&hasSec("營業費用"))sec=null}
+      if(/毛利/.test(label)&&sec==="營業成本"){sec="營業費用";autoSec="營業費用"}
       return;
     }
-    if(!nums.length){var s1=impSecOf(label);if(s1&&label.length<=12)sec=s1;return}
+    if(!nums.length){var s1=impSecOf(label);if(s1&&label.length<=12){sec=s1;if(autoSec===s1)autoSec=""}return}
     if(!sec)return;
     if(/^(期間|月份|年月|公司名稱|大類|科目|金額)/.test(label))return;
     var amt=nums[0];if(amtCol>=0&&raw.length>amtCol&&impNum(raw[amtCol])!==null)amt=impNum(raw[amtCol]);if(!amt)return;
     label=impName(label)||label;
     if(sec==="skip"){out.nonop.push({n:label,a:amt});return}
-    out.items.push({s:sec,n:label.slice(0,80),a:Math.round(amt*100)/100});
+    var s2=sec;if(s2==="營業收入"&&/成本|進貨|進料/.test(label)&&!/收入/.test(label))s2="營業成本";
+    out.items.push({s:s2,n:label.slice(0,80),a:Math.round(amt*100)/100,auto:s2!==sec||(autoSec&&sec===autoSec)?1:0});
   });
   /* company name: first heading line that is not a title */
   for(var i=0;i<head.length&&!out.company;i++){var x=head[i].replace(/\s+/g,"");if(x&&!/損益|頁|日期|區間|期間|部門|科目|QRLabel|^[\d\/\-.]+$|公司名稱|收入|成本|費用|大類|金額|說明/.test(x)&&x.length<=40&&/[一-鿿]/.test(x)){out.company=x;break}}
@@ -903,6 +916,15 @@ function impParse(lines,fileName,sheetName){
   var seen={};["range","title","sheet"].forEach(function(k){if(/^\d{4}-\d{2}$/.test(per[k]||""))seen[per[k]]=1});
   if(Object.keys(seen).length>1)out.notes.push("檔案上的月份寫法不一致（"+Object.keys(seen).join("、")+"），系統用日期區間的 "+out.period+"，請確認。");
   if(tail)out.notes.push("表格最下面有 "+tail+" 列附註（例如帳單明細），沒有列入計算。");
+  /* some bookkeeping software prints costs and expenses as negative numbers: turn them positive so 收入−成本−費用 works */
+  var flipped=[];[["營業成本","C"],["營業費用","O"],["營業收入","R"]].forEach(function(x){
+    var its=out.items.filter(function(i){return i.s===x[0]});if(!its.length)return;
+    var sum=its.reduce(function(a,i){return a+i.a},0),neg=its.filter(function(i){return i.a<0}).length;
+    if((T[x[1]]!=null&&T[x[1]]<0&&sum<0)||(T[x[1]]==null&&sum<0&&neg*2>its.length)){its.forEach(function(i){i.a=-i.a});if(T[x[1]]!=null)T[x[1]]=-T[x[1]];flipped.push(x[0])}});
+  if(flipped.length){out.flipped=flipped;out.notes.push("這份報表把"+flipped.join("、")+"記成負數，系統已自動轉成正數計算（金額不變）。");
+    if(T.GP!=null&&T.GP<0&&T.R!=null&&T.R>0&&T.C!=null&&Math.abs(T.R-T.C+T.GP)<1)T.GP=-T.GP}
+  if(out.items.some(function(i){return i.auto}))out.notes.push("原表沒有「"+out.items.filter(function(i){return i.auto}).map(function(i){return i.s}).filter(function(v,i,a){return a.indexOf(v)===i}).join("、")+"」的標題，系統依合計列的位置判斷大類，請看一下明細。");
+  if(out.tax)out.notes.push("所得稅 "+Math.round(Math.abs(out.tax)).toLocaleString()+" 元不列入營業損益（儀表板看的是稅前的營業淨利）。");
   if(T.R!=null)out.stated.R=T.R;
   if(T.C!=null)out.stated.C=T.C;else if(T.R!=null&&T.GP!=null)out.stated.C=T.R-T.GP;
   if(T.N!=null)out.stated.N=T.N;else if(T.NN!=null&&!out.nonop.length)out.stated.N=T.NN;
@@ -911,27 +933,46 @@ function impParse(lines,fileName,sheetName){
   return out;
 }
 
-/* pick a standard category for one account. maps: {own:{name:{s,c}}, any:{name:{s,c}}} */
+/* pick a standard category for one account. maps: {own:{name:{s,c}}, any:{name:{s,c}}}
+   returns {c: category, k: learned | rule | guess, why: plain-language reason}. "guess" means: shown in yellow, someone should look at it. */
+function impVote(n){
+  var low=n.toLowerCase(),best={},cats=Object.keys(IMP_DICT);
+  cats.forEach(function(c){IMP_DICT[c].forEach(function(w){if(low.indexOf(w)>=0&&(!best[c]||w.length>best[c].length))best[c]=w})});
+  var r=Object.keys(best).map(function(c){return {c:c,w:best[c]}}).sort(function(a,b){return b.w.length-a.w.length||cats.indexOf(a.c)-cats.indexOf(b.c)});
+  return r;
+}
 function impClassify(it,maps){
   var n=it.n,o=maps.own[n]||null,a=maps.any[n]||null;
-  if(o&&o.s===it.s)return {c:o.c,k:"learned"};
-  if(a&&a.s===it.s)return {c:a.c,k:"learned"};
-  var pl=impPlat(n);
+  if(o&&o.s===it.s)return {c:o.c,k:"learned",why:"沿用這家店之前的分類"};
+  var pl=impPlat(n),R;
   if(it.s==="營業收入"){
-    if(pl)return {c:pl+"外送",k:"rule"};
-    var g=/^(.+?)[-－]\s*營業額/.exec(n);if(g)return {c:g[1]+"外送",k:"rule"};
-    if(/利息|補助|加盟|權利金|租金收入|其他|雜項|獎勵|退稅/.test(n))return {c:"其他收入",k:"rule"};
-    if(/銷貨|營業|門市|內用|外帶|餐飲|收入|營收/.test(n))return {c:"內用/外帶",k:"rule"};
-    return {c:"內用/外帶",k:"guess"};
+    if(pl)R={c:pl+"外送",k:"rule",why:"外送平台營業額"};
+    else{var g=/^(.+?)[-－]\s*營業額/.exec(n);
+      if(g)R={c:g[1]+"外送",k:"rule",why:"「"+g[1]+"」的營業額"};
+      else if(/利息|補助|加盟|權利金|租金收入|其他|雜項|獎勵|退稅|贊助|佣金收入/.test(n))R={c:"其他收入",k:"rule",why:"非本業收入"};
+      else if(/銷貨|營業|門市|內用|外帶|餐飲|收入|營收/.test(n))R={c:"內用/外帶",k:"rule",why:IMP_PAY.test(n)?"依付款方式分列的門市收入":"門市收入"};
+      else R={c:"內用/外帶",k:"guess",why:"看不出是哪個通路"};}
+  }else if(it.s==="營業成本"){
+    if(/免洗|餐具|包材|包裝|耗材|非食材/.test(n))R={c:"包材耗材",k:"rule",why:"非食材的耗材"};
+    else if(/薪|租金|水電|瓦斯|手續費|廣告|折舊/.test(n))R={c:"食材成本",k:"guess",why:"放在營業成本，但名稱像費用"};
+    else R={c:"食材成本",k:"rule",why:"進貨成本"};
+  }else{
+    if(pl&&!/營業額/.test(n))R={c:pl+"平台費用",k:"rule",why:"外送平台的費用"};
+    else{var g2=/^(.+?)[-－]\s*(服務費|廣告費|促銷|上架費|退款|抽成)/.exec(n);
+      if(g2&&!IMP_PAY.test(g2[1]))R={c:g2[1]+"平台費用",k:"rule",why:"「"+g2[1]+"」平台的費用"};}
+    if(!R)for(var i=0;i<IMP_FIRST.length;i++)if(IMP_FIRST[i][0].test(n)){R={c:IMP_FIRST[i][1],k:IMP_FIRST[i][3]?"guess":"rule",why:IMP_FIRST[i][2]};break}
+    if(!R)for(var j=0;j<IMP_WEAK.length;j++)if(IMP_WEAK[j][0].test(n)){
+      var v0=impVote(n.replace(IMP_WEAK[j][0],""));R={c:v0.length?v0[0].c:IMP_WEAK[j][1],k:v0.length&&!/保證金|押金|暫付|代付|預付|預備金/.test(n)?"rule":"guess",why:IMP_WEAK[j][2]};
+      if(v0.length&&R.k==="rule")R.why="關鍵字「"+v0[0].w+"」";break}
+    if(!R){var v=impVote(n);
+      if(!v.length)R={c:"一般營運費用",k:"guess",why:"沒有認得的關鍵字"};
+      else if(v.length>1&&v[1].w.length===v[0].w.length&&v[1].c!==v[0].c)R={c:v[0].c,k:"guess",why:"「"+v[0].w+"」和「"+v[1].w+"」指向不同分類"};
+      else R={c:v[0].c,k:"rule",why:"關鍵字「"+v[0].w+"」"};}
   }
-  if(it.s==="營業成本"){
-    if(/免洗|餐具|包材|包裝|耗材/.test(n))return {c:"包材耗材",k:"rule"};
-    return {c:"食材成本",k:"rule"};
-  }
-  if(pl&&!/營業額/.test(n))return {c:pl+"平台費用",k:"rule"};
-  var g2=/^(.+?)[-－]\s*(服務費|廣告費|促銷|上架費|退款|抽成)/.exec(n);if(g2)return {c:g2[1]+"平台費用",k:"rule"};
-  for(var i=0;i<IMP_RULES.length;i++)if(IMP_RULES[i][0].test(n))return {c:IMP_RULES[i][1],k:"rule"};
-  return {c:"一般營運費用",k:"guess"};
+  /* another client's learned category only helps when the rules are unsure */
+  if(a&&a.s===it.s&&a.c===R.c&&R.k==="guess")return {c:a.c,k:"rule",why:"其他客戶也這樣分"};
+  if(a&&a.s===it.s&&R.k==="guess")return {c:a.c,k:"guess",why:"其他客戶把同名科目歸在「"+a.c+"」，請確認"};
+  return R;
 }
 function impSums(items){var t={R:0,C:0,O:0};items.forEach(function(i){t[i.s==="營業收入"?"R":i.s==="營業成本"?"C":"O"]+=i.a});t.N=t.R-t.C-t.O;["R","C","O","N"].forEach(function(k){t[k]=Math.round(t[k]*100)/100});return t}
 function impCheck(stated,sums){var r=[];["R","C","O","N"].forEach(function(k){if(stated[k]!=null&&Math.abs(stated[k]-sums[k])>0.5)r.push("mismatch_"+k)});if(!Object.keys(stated).length)r.push("no_totals");return r}
@@ -1440,7 +1481,8 @@ function upCats(sec,items){
 }
 function upClassify(F,u){
   var maps=upMaps(u?u.cl:"");
-  F.items=F.parsed.items.map(function(it,i){var old=F.items&&F.items[i];if(old&&old.k==="admin")return old;var r=impClassify(it,maps);return {s:it.s,n:it.n,a:it.a,c:r.c,k:r.k}});
+  F.items=F.parsed.items.map(function(it,i){var old=F.items&&F.items[i];if(old&&old.k==="admin")return old;var r=impClassify(it,maps);return {s:it.s,n:it.n,a:it.a,c:r.c,k:r.k,why:r.why||""}});
+  F.maps=maps;
 }
 function upExists(u,ym){return !!u&&S.rows.some(function(r){return r.cl===u.cl&&r.br===u.br&&r.st===u.st&&r.m===ym})}
 /* the month is already in the system with exactly the same accounts and amounts (owners often re-send a workbook that keeps growing) */
@@ -1500,7 +1542,8 @@ function renderUpCards(){
     else if(ex)warn.push("這個月份已經有資料，送出後會請顧問確認是否取代。");
     P.notes.forEach(function(t){warn.push(t)});
     if(issues.length||warn.length){var ul=h("ul","issues");issues.forEach(function(t){ul.appendChild(h("li","bad",t))});warn.forEach(function(t){ul.appendChild(h("li",null,t))});c.appendChild(ul)}
-    c.appendChild(upItemsTable(F.items,isAdmin(),function(){renderUpCards()},nG>0));
+    if(F.open==null)F.open=nG>0;
+    c.appendChild(upItemsTable(F.items,isAdmin(),function(){renderUpCards()},F,F.maps));
     var acts=h("div","form"),go1=h("button","btn pri",F.status==="sending"?"送出中…":"確認建檔");go1.type="button";go1.disabled=F.status==="sending"||!F.period||!u||/^RANGE/.test(F.period);
     go1.addEventListener("click",function(){upSend(F)});acts.appendChild(go1);
     if(F.err2)acts.appendChild(h("span","msg bad",F.err2));
@@ -1509,21 +1552,38 @@ function renderUpCards(){
   var go=function(F){return F.status==="ready"&&F.period&&!upSkip(F,u)},ready=UPF.filter(go).length;
   if(ready>1){var all=h("button","btn pri","全部確認建檔（"+ready+" 份）");all.type="button";all.addEventListener("click",async function(){var list=UPF.filter(go);for(var i=0;i<list.length;i++)await upSend(list[i],true);await upAfter()});box.appendChild(all)}
 }
-function upItemsTable(items,editable,onChange,open){
-  var d=document.createElement("details");if(open)d.open=true;
+/* items table. st keeps whether it is open and the "只看需確認" switch across redraws; maps lets a changed 大類 pick a fitting category */
+function upItemsTable(items,editable,onChange,st,maps){
+  st=st||{};var d=document.createElement("details");if(st.open)d.open=true;
+  d.addEventListener("toggle",function(){st.open=d.open});
   var nG=items.filter(function(i){return i.k==="guess"}).length;
-  d.appendChild(h("summary",null,"看明細與分類（"+items.length+" 個科目"+(nG?"，"+nG+" 個需確認":"")+"）"));
+  d.appendChild(h("summary",null,"看明細與分類（"+items.length+" 個科目"+(nG?"，"+nG+" 個需確認":"，全部系統已判斷")+"）"));
+  var bar=h("div","itbar");d.appendChild(bar);
+  if(nG){var lb=h("label","chk"),cb=document.createElement("input");cb.type="checkbox";cb.checked=!!st.only;
+    cb.addEventListener("change",function(){st.only=cb.checked;draw()});lb.appendChild(cb);lb.appendChild(document.createTextNode("只看需確認的 "+nG+" 個科目"));bar.appendChild(lb)}
+  bar.appendChild(h("span","note",editable?"黃色＝系統拿不準，請選對分類；改過的分類會記住，下個月自動套用。大類也可以改。":"黃色的科目會請顧問確認分類。"));
   var w=h("div","tblwrap"),t=h("table","itbl");w.appendChild(t);d.appendChild(w);
-  var hr=t.insertRow();["原始科目","大類","分類","金額"].forEach(function(x){var th=document.createElement("th");th.textContent=x;hr.appendChild(th)});
-  items.forEach(function(it){
-    var tr=t.insertRow();if(it.k==="guess")tr.className="new";
-    tr.insertCell().textContent=it.n;tr.insertCell().textContent=it.s;
-    var td=tr.insertCell();
-    if(editable){var sel=document.createElement("select");upCats(it.s,items).forEach(function(c){var o=document.createElement("option");o.value=c;o.textContent=c;sel.appendChild(o)});sel.value=it.c;
-      sel.addEventListener("change",function(){it.c=sel.value;it.k="admin";onChange&&onChange()});td.appendChild(sel)}
-    else td.textContent=it.c+(it.k==="guess"?"（待確認）":"");
-    tr.insertCell().textContent=full(it.a);
-  });
+  var SECS=["營業收入","營業成本","營業費用"];
+  var draw=function(){t.textContent="";
+    var hr=t.insertRow();["原始科目","大類","分類","判斷依據","金額"].forEach(function(x){var th=document.createElement("th");th.textContent=x;hr.appendChild(th)});
+    items.forEach(function(it){
+      if(st.only&&it.k!=="guess")return;
+      var tr=t.insertRow();if(it.k==="guess")tr.className="new";
+      tr.insertCell().textContent=it.n;
+      var ts=tr.insertCell();
+      if(editable){var ss=document.createElement("select");ss.setAttribute("aria-label",it.n+" 的大類");SECS.forEach(function(x){var o=document.createElement("option");o.value=x;o.textContent=x;ss.appendChild(o)});ss.value=it.s;
+        ss.addEventListener("change",function(){it.s=ss.value;var r=impClassify({s:it.s,n:it.n,a:it.a},maps||{own:{},any:{}});it.c=r.c;it.k="admin";it.why="手動改大類";onChange&&onChange();draw()});ts.appendChild(ss)}
+      else ts.textContent=it.s;
+      var td=tr.insertCell();
+      if(editable){var sel=document.createElement("select");sel.setAttribute("aria-label",it.n+" 的分類");upCats(it.s,items).forEach(function(c){var o=document.createElement("option");o.value=c;o.textContent=c;sel.appendChild(o)});sel.value=it.c;
+        sel.addEventListener("change",function(){it.c=sel.value;it.k="admin";it.why="手動指定";tr.className="";tw.textContent=it.why;onChange&&onChange()});td.appendChild(sel)}
+      else td.textContent=it.c+(it.k==="guess"?"（待確認）":"");
+      var tw=tr.insertCell();tw.className="why";tw.textContent=it.why||(it.k==="learned"?"沿用之前的分類":it.k==="admin"?"顧問指定":"");
+      tr.insertCell().textContent=full(it.a);
+    });
+    if(st.only&&!items.some(function(i){return i.k==="guess"})){var r0=t.insertRow(),c0=r0.insertCell();c0.colSpan=5;c0.textContent="需確認的科目都處理好了。"}
+  };
+  draw();
   return d;
 }
 async function upAddFiles(list){
@@ -1593,7 +1653,7 @@ function renderReview(){
     var draw=function(){cmp.textContent="";var sm=impSums(items);[["R","營業收入"],["C","營業成本"],["O","營業費用"],["N","營業淨利"]].forEach(function(k){var d=h("div");d.appendChild(document.createTextNode(k[1]));d.appendChild(h("b",null,full(sm[k[0]])));var st=x.stated&&x.stated[k[0]];
       d.appendChild(h("span",st==null?"":Math.abs(st-sm[k[0]])<=0.5?"ok":"bad",st==null?"原表沒有總計":Math.abs(st-sm[k[0]])<=0.5?"✓ 與原表相符":"✗ 原表 "+full(st)));cmp.appendChild(d)})};
     draw();
-    c.appendChild(upItemsTable(items,true,draw,true));
+    c.appendChild(upItemsTable(items,true,draw,{open:true},upMaps(x.client_name)));
     var note=document.createElement("input");note.maxLength=500;note.placeholder="備註（會顯示給上傳的人看，可留空）";note.style.width="100%";c.appendChild(note);
     var acts=h("div","form"),ok=h("button","btn pri",x.reasons&&x.reasons.indexOf("month_exists")>=0?"確認建檔（取代原本的資料）":"確認建檔");ok.type="button";
     var no=h("button","btn",RVARM===x.id?"再按一次確認退回":"退回");no.type="button";
